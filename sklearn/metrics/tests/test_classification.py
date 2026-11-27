@@ -3737,6 +3737,30 @@ def test_d2_brier_score_raises(y_true, y_pred, labels, error_msg):
         d2_brier_score(y_true, y_pred, labels=labels)
 
 
+@pytest.mark.parametrize("d2_score", [d2_log_loss_score, d2_brier_score])
+@pytest.mark.parametrize(
+    "y_true, sample_weight",
+    [([1, 1, 1], None), ([0, 1, 1], [0, 1, 1])],
+)
+def test_d2_proba_scores_single_class(d2_score, y_true, sample_weight):
+    """Check the D^2 scores when only one class of y_true has non-zero weight.
+
+    The null model then predicts y_true perfectly and its loss is 0 (or the
+    clipping floor for the log loss), so the scores follow the convention of
+    r2_score with force_finite=True: 1.0 for perfect predictions, 0.0 otherwise.
+    """
+    y_proba = np.array([[0.1, 0.9], [0.2, 0.8], [0.3, 0.7]])
+    perfect = np.array([[0.0, 1.0]] * 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        score = d2_score(y_true, y_proba, sample_weight=sample_weight, labels=[0, 1])
+        perfect_score = d2_score(
+            y_true, perfect, sample_weight=sample_weight, labels=[0, 1]
+        )
+    assert score == 0.0
+    assert perfect_score == 1.0
+
+
 def test_d2_brier_score_warning_on_less_than_two_samples():
     """Test that d2_brier_score emits a warning when there are less than
     two samples"""

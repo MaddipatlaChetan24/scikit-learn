@@ -3853,6 +3853,17 @@ def brier_score_loss(
     return float(brier_score)
 
 
+def _has_single_class(class_proportions, xp):
+    """Whether only one class has non-zero weight in `y_true`.
+
+    `class_proportions` is the prediction of the null model of the D^2 scores.
+    With a single class, that model already predicts `y_true` perfectly, so the
+    denominator of the D^2 scores is 0 (or, for the log loss, the clipping
+    floor) and their ratio is not meaningful.
+    """
+    return int(xp.sum(xp.astype(class_proportions > 0, xp.int32))) <= 1
+
+
 @validate_params(
     {
         "y_true": ["array-like"],
@@ -3926,6 +3937,10 @@ def d2_log_loss_score(
 
     This metric is not well-defined for a single sample and will return a NaN
     value if n_samples is less than two.
+
+    If `y_true` contains a single class, the null model is already perfect and
+    the score is 1.0 for perfect predictions and 0.0 otherwise, as in
+    :func:`r2_score` with `force_finite=True`.
     """
     # TODO(1.11): Remove check and remove default value for `y_proba`.
     if not (isinstance(y_pred, str) and y_pred == "deprecated"):
@@ -3975,6 +3990,9 @@ def d2_log_loss_score(
         normalize=False,
         sample_weight=sample_weight,
     )
+    if _has_single_class(y_proba_null[0, :], xp):
+        # Same convention as r2_score with force_finite=True.
+        return 1.0 if numerator <= denominator else 0.0
     return float(1 - (numerator / denominator))
 
 
@@ -4041,7 +4059,9 @@ def d2_brier_score(
     Returns
     -------
     d2 : float
-        The D^2 score.
+        The D^2 score. If `y_true` contains a single class, the null model is
+        already perfect and the score is 1.0 for perfect predictions and 0.0
+        otherwise, as in :func:`r2_score` with `force_finite=True`.
 
     References
     ----------
@@ -4082,4 +4102,7 @@ def d2_brier_score(
         xp.sum((transformed_labels - y_proba_null) ** 2, axis=1),
         weights=sample_weight,
     )
+    if _has_single_class(y_proba_null[0, :], xp):
+        # Same convention as r2_score with force_finite=True.
+        return 1.0 if brier_score <= brier_score_null else 0.0
     return float(1 - brier_score / brier_score_null)
